@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Firebase settings from google-services.json (public; the same values are in
+     lib/core/firebase_config.dart). They let Android start Firebase on its own when a push
+     wakes the app from fully closed, before any Dart code runs. -->
+<resources>
+    <string name="google_app_id" translatable="false">1:940917482712:android:bfa9a39a46fb317b75e3ad</string>
+    <string name="google_api_key" translatable="false">AIzaSyDXmyGjHLTGEnVKMPHvBHJv_yK2RUkGHc0</string>
+    <string name="gcm_defaultSenderId" translatable="false">940917482712</string>
+    <string name="project_id" translatable="false">als-pizza-apps</string>
+</resources>

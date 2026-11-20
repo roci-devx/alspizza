@@ -2,6 +2,7 @@ import type { Prisma } from '@prisma/client';
 import { prisma } from '../db.js';
 import { badRequest, notFound } from '../lib/http.js';
 import { publish } from '../realtime/hub.js';
+import { pushToUser } from './push.service.js';
 import { serializeOrder, type OrderFull } from './serialize.js';
 
 export const orderInclude = { items: true, delivery: true, store: true } as const;
@@ -52,4 +53,21 @@ export async function setStatus(id: string, status: string) {
   }
   await prisma.order.update({ where: { id }, data: data as Prisma.OrderUpdateInput });
   await publishOrder(id);
+  customerUpdate(order, status);
+}
+
+/** The customer's phone, for the moments they're waiting on (not every kitchen step). */
+function customerUpdate(order: { id: string; number: number; userId: string | null; fulfillment: string }, status: string) {
+  const pickup = order.fulfillment === 'pickup';
+  const msg =
+    status === 'ready' && pickup
+      ? { title: 'Your order is ready 🍕', body: `Order #${order.number} is waiting for you at the counter.` }
+      : status === 'out_for_delivery'
+        ? { title: 'Your pizza is on the way', body: `Order #${order.number} just left the store. Follow it live in the app.` }
+        : status === 'completed' && !pickup
+          ? { title: 'Delivered — enjoy!', body: `Order #${order.number} has arrived.` }
+          : status === 'cancelled'
+            ? { title: 'Your order was cancelled', body: `Order #${order.number} was cancelled. Open the app for details.` }
+            : null;
+  if (msg) pushToUser(order.userId, 'customer', { ...msg, data: { orderId: order.id } });
 }

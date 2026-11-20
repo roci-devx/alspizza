@@ -10,6 +10,7 @@ import { UPSELL } from '../menu/catalog.js';
 import { getPizzaOptions } from '../menu/options.js';
 import { quoteDelivery } from '../services/delivery.service.js';
 import { cashOnDeliveryAvailable } from '../services/drivers.service.js';
+import { pushEnabled } from '../services/push.service.js';
 import { pickupEtaMinutes } from '../services/eta.service.js';
 import { reverseGeocode, searchAddress } from '../services/geocode.service.js';
 import { customerKeyFor, priceCart } from '../services/orders.service.js';
@@ -92,6 +93,26 @@ publicRoutes.patch('/auth/me', requireUser, async (req, res) => {
   const body = z.object({ name: z.string().trim().min(1).max(80).optional(), phone: z.string().trim().max(20).optional() }).parse(req.body);
   const user = await prisma.user.update({ where: { id: req.auth!.sub }, data: body });
   res.json({ user: serializeUser(user) });
+});
+
+// ── Push notifications: each app registers its device after sign-in ─────────
+const PUSH_APP_ROLES = { customer: ['customer'], owner: ['owner'], kitchen: ['kitchen', 'owner'], driver: ['driver'] } as const;
+
+publicRoutes.post('/push/register', requireUser, async (req, res) => {
+  const body = z
+    .object({ token: z.string().min(20).max(4096), app: z.enum(['customer', 'owner', 'kitchen', 'driver']), platform: z.enum(['android', 'ios', 'web']).default('android') })
+    .parse(req.body);
+  if (!(PUSH_APP_ROLES[body.app] as readonly string[]).includes(req.auth!.role)) throw new HttpError(403, 'This account can’t get notifications for that app');
+  const data = { userId: req.auth!.sub, app: body.app, platform: body.platform, lastSeenAt: new Date() };
+  // A device belongs to whoever signed in on it last.
+  await prisma.pushToken.upsert({ where: { token: body.token }, create: { token: body.token, ...data }, update: data });
+  res.json({ ok: true, enabled: pushEnabled() });
+});
+
+publicRoutes.post('/push/unregister', async (req, res) => {
+  const { token } = z.object({ token: z.string().min(20).max(4096) }).parse(req.body);
+  await prisma.pushToken.deleteMany({ where: { token } });
+  res.json({ ok: true });
 });
 
 publicRoutes.get('/me/addresses', requireUser, async (req, res) => {

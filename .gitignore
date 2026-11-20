@@ -46,3 +46,7 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Firebase service-account keys are secrets: they live only on the server (never commit them).
+*firebase-adminsdk*.json
+firebase-service-account*.json

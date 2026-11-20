@@ -12,6 +12,7 @@ import { uber } from '../integrations/delivery/uber.js';
 import { publish } from '../realtime/hub.js';
 import { driversOnShiftCount, publishDriverQueue, runDispatch, startDriverDispatchSweep } from './drivers.service.js';
 import { publishOrder, setStatus } from './order-core.js';
+import { alertStore } from './push.service.js';
 
 const providers: Record<ProviderName, DeliveryProvider> = { doordash, uber, own: ownDrivers, simulated };
 
@@ -171,7 +172,7 @@ export async function dispatchDelivery(orderId: string, opts: { excludeOwn?: boo
   await prisma.delivery.create({
     data: { orderId, provider: 'own', externalId: `UNASSIGNED-${order.number}-${Date.now().toString(36)}`, status: 'pending_driver' },
   });
-  publish(`store:${order.storeId}`, 'alert', { orderId, message: `No courier accepted order #${order.number}. Assign one of your drivers.` });
+  alertStore(order.storeId, orderId, `No courier accepted order #${order.number}. Assign one of your drivers.`);
   await publishOrder(orderId);
 }
 
@@ -288,7 +289,7 @@ export async function applyDeliveryUpdate(u: DeliveryUpdate) {
       await publishOrder(order.id);
     }
     if ((newStatus === 'cancelled' || newStatus === 'returned') && order.status !== 'cancelled') {
-      publish(`store:${order.storeId}`, 'alert', { orderId: order.id, message: `Courier ${newStatus} order #${order.number}. Re-dispatch or assign a driver.` });
+      alertStore(order.storeId, order.id, `Courier ${newStatus} order #${order.number}. Re-dispatch or assign a driver.`);
     }
   } else if (u.driverLat != null && u.driverLng != null) {
     const payload = { orderId: order.id, status: d.status, driverLat: u.driverLat, driverLng: u.driverLng };

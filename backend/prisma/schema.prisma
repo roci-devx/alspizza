@@ -32,6 +32,20 @@ model User {
   driver          DriverProfile?
   shifts          Shift[]
   deliveries      Delivery[] @relation("DriverDeliveries")
+  pushTokens      PushToken[]
+}
+
+/// Phones that get push notifications (Firebase Cloud Messaging). One row per app install.
+model PushToken {
+  token      String   @id
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  app        String // customer | owner | kitchen | driver
+  platform   String   @default("android")
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+
+  @@index([userId, app])
 }
 
 /// One per driver account. Limits are set by the owner (defaults come from the store).

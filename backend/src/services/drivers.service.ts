@@ -6,6 +6,7 @@ import type { DeliveryAddress } from '../integrations/delivery/types.js';
 import { publish } from '../realtime/hub.js';
 import { cancelCourier, sendToCourier } from './delivery.service.js';
 import { publishOrder, setStatus } from './order-core.js';
+import { alertStore, pushToUser, type PushMessage } from './push.service.js';
 
 /**
  * The store's own drivers (Al's Driver app).
@@ -40,6 +41,17 @@ export interface DriverLoad {
 const orderTime = (o: Order) => (o.paidAt ?? o.createdAt).getTime();
 const fifo = (a: DeliveryWithOrder, b: DeliveryWithOrder) => orderTime(a.order) - orderTime(b.order);
 const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+
+/** The driver's phone buzzes even when Al's Driver is closed. */
+function newDeliveryPush(order: Order): PushMessage {
+  const a = json.parse<DeliveryAddress | null>(order.addressJson, null);
+  const cash = order.paymentStatus === 'pay_on_delivery' ? ` · collect ${money(order.totalCents)} cash` : '';
+  return {
+    title: `New delivery #${order.number}`,
+    body: `${order.customerName.split(' ')[0]}${a ? ` · ${a.line1}` : ''}${cash} — it’s in your queue`,
+    data: { orderId: order.id },
+  };
+}
 
 export function openShift(driverId: string) {
   return prisma.shift.findFirst({ where: { driverId, endedAt: null }, orderBy: { startedAt: 'desc' } });
@@ -129,11 +141,11 @@ async function dispatchOnce(storeId: string) {
     if (d.cashDueCents === 0 && store?.overflowToCouriers && couriers && d.order.status === 'ready') {
       alerted.delete(d.id);
       await sendToCourier(d.orderId).catch((err) => console.error('[drivers] overflow to courier failed', err));
-      publish(`store:${storeId}`, 'alert', { orderId: d.orderId, message: `All drivers are full — order #${d.order.number} went to a courier.` });
+      alertStore(storeId, d.orderId, `All drivers are full — order #${d.order.number} went to a courier.`);
     } else if (!alerted.has(d.id)) {
       alerted.add(d.id);
       const why = d.cashDueCents > 0 ? 'no driver who takes cash has room' : 'every driver’s queue is full';
-      publish(`store:${storeId}`, 'alert', { orderId: d.orderId, message: `Order #${d.order.number} is waiting for a driver — ${why}.` });
+      alertStore(storeId, d.orderId, `Order #${d.order.number} is waiting for a driver — ${why}.`);
     }
   }
 }
@@ -154,6 +166,7 @@ async function assign(d: DeliveryWithOrder, x: DriverLoad) {
     },
   });
   publish(`driver:${x.user.id}`, 'driver.assigned', { orderId: d.orderId, number: d.order.number });
+  pushToUser(x.user.id, 'driver', newDeliveryPush(d.order));
   publishDriverQueue(x.user.id);
   await publishOrder(d.orderId);
 }
@@ -297,10 +310,11 @@ export async function reportProblem(driverId: string, deliveryId: string, reason
   const d = await prisma.delivery.findUnique({ where: { id: deliveryId }, include: { order: true, driver: true } });
   if (!d || d.driverId !== driverId) throw notFound('That delivery isn’t yours');
   await prisma.delivery.update({ where: { id: d.id }, data: { problem: reason } });
-  publish(`store:${d.order.storeId}`, 'alert', {
-    orderId: d.orderId,
-    message: `${d.driver?.name ?? 'A driver'} can’t deliver order #${d.order.number}: ${reason}. Call the customer, reassign or cancel it.`,
-  });
+  alertStore(
+    d.order.storeId,
+    d.orderId,
+    `${d.driver?.name ?? 'A driver'} can’t deliver order #${d.order.number}: ${reason}. Call the customer, reassign or cancel it.`,
+  );
   await publishOrder(d.orderId);
   publishDriverQueue(driverId, d.order.storeId);
 }
@@ -353,6 +367,7 @@ export async function assignToDriver(orderId: string, driverId: string) {
   if (d) await prisma.delivery.update({ where: { id: d.id }, data });
   else await prisma.delivery.create({ data: { ...data, orderId, externalId: `OWN-${order.number}-${Date.now().toString(36)}` } });
   publish(`driver:${driverId}`, 'driver.assigned', { orderId, number: order.number });
+  pushToUser(driverId, 'driver', newDeliveryPush(order));
   if (previous && previous !== driverId) publishDriverQueue(previous);
   await publishOrder(orderId);
   await changed(order.storeId, driverId);

@@ -13,6 +13,7 @@ import { computeTotals, priceLines, type CartLineInput } from '../menu/pricing.j
 import { postMessage } from './chat.service.js';
 import { cancelDelivery, dispatchDelivery, syncOwnDelivery } from './delivery.service.js';
 import { runDispatch } from './drivers.service.js';
+import { pushToKitchen, pushToOwners } from './push.service.js';
 import { minutesFromNow, pickupEtaMinutes } from './eta.service.js';
 import { loadOrder, orderInclude, publishOrder, setStatus } from './order-core.js';
 import { evaluatePromo } from './promo.service.js';
@@ -188,6 +189,9 @@ export async function markPaid(orderId: string, payment: PaymentResult) {
     },
   });
   await publishOrder(orderId, 'order.new');
+  const what = `${order.itemsCount} item${order.itemsCount === 1 ? '' : 's'} · ${order.fulfillment}${payment.status === 'pay_at_pickup' ? ' · pays at pickup' : ''}`;
+  pushToKitchen(order.storeId, { title: `New order #${order.number}`, body: what, data: { orderId } });
+  pushToOwners({ title: `New order #${order.number} · $${(order.totalCents / 100).toFixed(2)}`, body: `${order.store.name.split('—').pop()!.trim()} · ${what}`, data: { orderId } });
 
   void sendToPos(orderId);
   if (order.fulfillment === 'delivery') {

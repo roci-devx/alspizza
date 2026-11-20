@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart' show DateTimeRange;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/api.dart';
+import '../core/push.dart';
 import '../core/realtime.dart';
 
 class StoreRef {
@@ -70,6 +73,7 @@ class OwnerStore extends ChangeNotifier {
     if (_token != null) {
       try {
         await _loadMe();
+        unawaited(Push.register(api, 'owner'));
       } on ApiException catch (e) {
         if (e.status == 401 || e.status == 403) await logout();
       }
@@ -98,6 +102,7 @@ class OwnerStore extends ChangeNotifier {
     realtime.reconnect();
     await _loadMe();
     notifyListeners();
+    unawaited(Push.register(api, 'owner'));
   }
 
   /// Demo owner credentials, advertised by the API outside production.
@@ -111,6 +116,7 @@ class OwnerStore extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    await Push.unregister(api);
     _token = null;
     await prefs.remove(_tokenKey);
     realtime.reconnect();

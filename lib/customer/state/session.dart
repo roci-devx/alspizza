@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -6,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/api.dart';
 import '../../core/config.dart';
 import '../../core/models.dart';
+import '../../core/push.dart';
 import '../../core/realtime.dart';
 
 /// Who is ordering. Everyone gets a guest session automatically; creating an
@@ -18,6 +20,7 @@ class SessionStore extends ChangeNotifier {
     _token = prefs.getString(_tokenKey);
     _user = raw == null ? null : AppUser.fromJson(jsonDecode(raw) as Json);
     onboarded = prefs.getBool(_onboardedKey) ?? false;
+    if (_token != null) unawaited(Future.microtask(() => Push.register(api, 'customer')));
   }
 
   static const _tokenKey = 'session.token';
@@ -49,6 +52,8 @@ class SessionStore extends ChangeNotifier {
     await prefs.setString(_userKey, jsonEncode(_user!.toJson()));
     realtime.reconnect();
     notifyListeners();
+    // Order updates ("ready", "on the way") follow whoever is signed in on this phone.
+    unawaited(Push.register(api, 'customer'));
   }
 
   Future<void> register({required String name, required String email, required String password, String? phone, String? marketingSource}) async {

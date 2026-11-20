@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/api.dart';
+import '../core/push.dart';
 import '../core/realtime.dart';
 
 enum StaffApp { kitchen, driver }
@@ -15,6 +17,7 @@ class StaffSession extends ChangeNotifier {
     final saved = prefs.getString('$_key.user');
     if (_token != null && saved != null) _readUser(jsonDecode(saved) as Json);
     api.token = () => _token;
+    if (_token != null) unawaited(Future.microtask(() => Push.register(api, app.name)));
   }
 
   final SharedPreferences prefs;
@@ -47,9 +50,11 @@ class StaffSession extends ChangeNotifier {
     await prefs.setString('$_key.user', jsonEncode(user));
     realtime.reconnect();
     notifyListeners();
+    unawaited(Push.register(api, app.name));
   }
 
   Future<void> logout() async {
+    await Push.unregister(api);
     _token = null;
     userId = userName = role = storeId = null;
     await prefs.remove(_key);

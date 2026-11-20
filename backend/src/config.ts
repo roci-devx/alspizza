@@ -89,6 +89,8 @@ export const config = {
     deliveryDiningOptionGuid: str('TOAST_DINING_OPTION_DELIVERY_GUID'),
   },
   google: { mapsKey: str('GOOGLE_MAPS_API_KEY') },
+  // Push notifications: the Firebase service-account key (a file path, or the JSON itself).
+  firebase: { serviceAccountFile: str('FIREBASE_SERVICE_ACCOUNT_FILE'), serviceAccountJson: str('FIREBASE_SERVICE_ACCOUNT') },
   nominatimEmail: str('NOMINATIM_CONTACT_EMAIL'),
   smtp: { url: str('SMTP_URL'), from: str('REPORT_EMAIL_FROM', "Al's Pizza Reports <reports@alspizza.com>") },
 };
@@ -111,6 +113,7 @@ export const integrations = {
   clover: Boolean(config.clover.accessToken && config.clover.merchantId),
   toast: Boolean(config.toast.clientId && config.toast.clientSecret && config.toast.restaurantGuid),
   googleMaps: Boolean(config.google.mapsKey),
+  push: Boolean(config.firebase.serviceAccountFile || config.firebase.serviceAccountJson),
   smtp: Boolean(config.smtp.url),
 };
 
