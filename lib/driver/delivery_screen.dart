@@ -3,9 +3,11 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/format.dart';
+import '../core/models.dart';
 import '../core/theme.dart';
 import '../core/widgets/ui.dart';
 import 'driver_controller.dart';
+import 'driver_map.dart';
 import 'driver_models.dart';
 
 /// One delivery: where it goes, who to call, what to collect — then Delivered.
@@ -28,12 +30,96 @@ class DeliveryScreen extends StatelessWidget {
       );
     }
     final a = d.address;
+    final top = MediaQuery.paddingOf(context).top;
     return Scaffold(
-      backgroundColor: AlsColors.cream,
-      appBar: AppBar(backgroundColor: AlsColors.cream, title: Text('Order #${d.number}', style: AlsText.display(22))),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 140),
-        children: [
+      backgroundColor: AlsColors.creamDeep,
+      body: LayoutBuilder(
+        builder: (context, box) => Stack(
+          children: [
+            // Map of this stop on the top part of the screen (the sheet covers the rest).
+            Positioned.fill(
+              child: DriverMap(
+                state: s,
+                me: c.me,
+                focus: d,
+                padding: EdgeInsets.only(top: top + 56, bottom: box.maxHeight * 0.56),
+              ),
+            ),
+            Positioned(
+              left: 12,
+              top: top + 8,
+              child: Row(
+                children: [
+                  _RoundAction(icon: Icons.arrow_back_rounded, tooltip: 'Back', onTap: () => Navigator.pop(context)),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                    decoration: BoxDecoration(
+                      color: AlsColors.paper,
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: const [BoxShadow(color: Color(0x26000000), blurRadius: 12, offset: Offset(0, 3))],
+                    ),
+                    child: Text('Order #${d.number}', style: AlsText.display(18)),
+                  ),
+                ],
+              ),
+            ),
+            DraggableScrollableSheet(
+              initialChildSize: 0.56,
+              minChildSize: 0.3,
+              maxChildSize: 0.94,
+              snap: true,
+              snapSizes: const [0.56],
+              builder: (context, scroll) => DecoratedBox(
+                decoration: const BoxDecoration(
+                  color: AlsColors.cream,
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                  boxShadow: [BoxShadow(color: Color(0x33000000), blurRadius: 24, offset: Offset(0, -4))],
+                ),
+                child: ListView(
+                  controller: scroll,
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 44,
+                        height: 5,
+                        margin: const EdgeInsets.only(top: 10, bottom: 14),
+                        decoration: BoxDecoration(color: AlsColors.line, borderRadius: BorderRadius.circular(3)),
+                      ),
+                    ),
+                    ..._details(context, c, d, a),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      bottomNavigationBar: d.onTheRoad
+          ? SafeArea(
+              child: Container(
+                color: AlsColors.cream,
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: AlsButton(label: 'Problem', style: AlsButtonStyle.outline, onPressed: c.busy ? null : () => _problem(context, c, d)),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: AlsButton(label: 'Delivered', icon: Icons.check_rounded, style: AlsButtonStyle.dark, loading: c.busy, onPressed: () => _delivered(context, c, d)),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : null,
+    );
+  }
+
+  List<Widget> _details(BuildContext context, DriverController c, DriverDelivery d, PlaceAddress? a) => [
           _PaymentBanner(d),
           const SizedBox(height: 14),
           CardBox(
@@ -89,30 +175,7 @@ class DeliveryScreen extends StatelessWidget {
             const SizedBox(height: 12),
             Text('You reported: ${d.problem}. The store has been told.', style: AlsText.body(14, color: AlsColors.red, weight: FontWeight.w800)),
           ],
-        ],
-      ),
-      bottomSheet: d.onTheRoad
-          ? SafeArea(
-              child: Container(
-                color: AlsColors.cream,
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: AlsButton(label: 'Problem', style: AlsButtonStyle.outline, onPressed: c.busy ? null : () => _problem(context, c, d)),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      flex: 2,
-                      child: AlsButton(label: 'Delivered', icon: Icons.check_rounded, style: AlsButtonStyle.dark, loading: c.busy, onPressed: () => _delivered(context, c, d)),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          : null,
-    );
-  }
+  ];
 
   Future<void> _navigate(BuildContext context, DriverDelivery d) {
     final a = d.address!;

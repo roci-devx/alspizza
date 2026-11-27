@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../core/api.dart';
@@ -26,6 +27,10 @@ class DriverController extends ChangeNotifier {
   /// Shown as a banner when location can't be shared (customers then see no moving pin).
   String? locationProblem;
 
+  /// Where this phone is, for the map. Only sent to the store while on the clock.
+  LatLng? me;
+
+  bool _disposed = false;
   StreamSubscription<RealtimeEvent>? _sub;
   StreamSubscription<Position>? _gps;
   bool _tracking = false;
@@ -36,6 +41,7 @@ class DriverController extends ChangeNotifier {
 
   Future<void> start() async {
     _sub = session.realtime.all.listen(_onEvent);
+    unawaited(_peekLocation());
     await refresh();
     _poll = Timer.periodic(const Duration(seconds: 60), (_) => refresh(quiet: true));
   }
@@ -52,7 +58,7 @@ class DriverController extends ChangeNotifier {
       if (!quiet) error = e.message;
     } finally {
       loading = false;
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     }
   }
 
@@ -172,7 +178,34 @@ class DriverController extends ChangeNotifier {
     return const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 25);
   }
 
+  /// Centers the map on the driver even before the shift starts. Only uses a permission the
+  /// driver already gave (never asks off the clock), and nothing is sent anywhere.
+  Future<void> _peekLocation() async {
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) return;
+      final permission = await Geolocator.checkPermission();
+      if (permission != LocationPermission.always && permission != LocationPermission.whileInUse) return;
+      if (!kIsWeb) {
+        final last = await Geolocator.getLastKnownPosition();
+        if (last != null && me == null) _setMe(last);
+      }
+      final now = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium, timeLimit: Duration(seconds: 15)),
+      );
+      _setMe(now);
+    } catch (_) {
+      // The map falls back to the store.
+    }
+  }
+
+  void _setMe(Position p) {
+    if (_disposed) return;
+    me = LatLng(p.latitude, p.longitude);
+    notifyListeners();
+  }
+
   Future<void> _send(Position p) async {
+    _setMe(p);
     if (DateTime.now().difference(_lastSent) < const Duration(seconds: 8)) return;
     _lastSent = DateTime.now();
     try {
@@ -184,6 +217,7 @@ class DriverController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _sub?.cancel();
     _poll?.cancel();
     _debounce?.cancel();

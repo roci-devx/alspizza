@@ -1,3 +1,4 @@
+import 'package:flutter/scheduler.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -8,9 +9,11 @@ import '../core/widgets/ui.dart';
 import '../staff/staff_session.dart';
 import 'delivery_screen.dart';
 import 'driver_controller.dart';
+import 'driver_map.dart';
 import 'driver_models.dart';
 
-/// Al's Driver home: clock in/out, what's on the road, and the queue (oldest first).
+/// Al's Driver home: a live map of the area with the shift, what's in the car and the queue
+/// (oldest first) in a sheet the driver can pull up or push down.
 class DriverHome extends StatefulWidget {
   const DriverHome({super.key});
 
@@ -20,6 +23,10 @@ class DriverHome extends StatefulWidget {
 
 class _DriverHomeState extends State<DriverHome> {
   late final DriverController _c = DriverController(context.read<StaffSession>())..start();
+  final _mapKey = GlobalKey<DriverMapState>();
+
+  static const _sheetStart = 0.44;
+  double _sheet = _sheetStart;
 
   @override
   void dispose() {
@@ -33,75 +40,95 @@ class _DriverHomeState extends State<DriverHome> {
     child: Consumer<DriverController>(
       builder: (context, c, _) {
         final s = c.state;
+        final top = MediaQuery.paddingOf(context).top;
         return Scaffold(
-          backgroundColor: AlsColors.cream,
-          appBar: AppBar(
-            backgroundColor: AlsColors.cream,
-            title: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Al’s Driver', style: AlsText.display(22)),
-                if (s?.storeName != null) Text(s!.storeName!, style: AlsText.body(12, color: AlsColors.muted)),
-              ],
-            ),
-            actions: [
-              ValueListenableBuilder<bool>(
-                valueListenable: c.session.realtime.connected,
-                builder: (context, live, _) => Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 9,
-                        height: 9,
-                        decoration: BoxDecoration(color: live ? AlsColors.success : AlsColors.red, shape: BoxShape.circle),
+          backgroundColor: AlsColors.creamDeep,
+          body: LayoutBuilder(
+            builder: (context, box) {
+              final sheetPx = box.maxHeight * _sheet;
+              return Stack(
+                children: [
+                  Positioned.fill(
+                    child: DriverMap(
+                      key: _mapKey,
+                      state: s,
+                      me: c.me,
+                      padding: EdgeInsets.only(top: top + 64, bottom: sheetPx),
+                      onStopTap: (d) => _open(context, d),
+                    ),
+                  ),
+                  Positioned(
+                    left: 12,
+                    right: 12,
+                    top: top + 8,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _TopBar(c: c),
+                        if (c.locationProblem != null && (s?.onShift ?? false)) ...[const SizedBox(height: 8), _LocationBanner(c)],
+                      ],
+                    ),
+                  ),
+                  if (_sheet < 0.7)
+                    Positioned(
+                      right: 14,
+                      bottom: sheetPx + 14,
+                      child: _RoundMapButton(icon: Icons.my_location_rounded, tooltip: 'Back to me', onTap: () => _mapKey.currentState?.recenter()),
+                    ),
+                  NotificationListener<DraggableScrollableNotification>(
+                    onNotification: (n) {
+                      void update() {
+                        if (mounted && _sheet != n.extent) setState(() => _sheet = n.extent);
+                      }
+
+                      // The sheet can report its size mid-layout; rebuild after the frame then.
+                      if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+                        WidgetsBinding.instance.addPostFrameCallback((_) => update());
+                      } else {
+                        update();
+                      }
+                      return false;
+                    },
+                    child: DraggableScrollableSheet(
+                      initialChildSize: _sheetStart,
+                      minChildSize: 0.14,
+                      maxChildSize: 0.92,
+                      snap: true,
+                      snapSizes: const [_sheetStart],
+                      builder: (context, scroll) => _Sheet(
+                        scroll: scroll,
+                        children: c.loading && s == null
+                            ? const [
+                                Padding(
+                                  padding: EdgeInsets.all(32),
+                                  child: Center(child: CircularProgressIndicator(color: AlsColors.orange)),
+                                ),
+                              ]
+                            : s == null
+                            ? [_ErrorView(message: c.error ?? 'Couldn’t load your shift', onRetry: c.refresh)]
+                            : !s.onShift
+                            ? [_OffShift(s: s, c: c)]
+                            : _onShift(context, s, c),
                       ),
-                      const SizedBox(width: 5),
-                      Text(live ? 'Live' : 'Offline', style: AlsText.body(12, color: AlsColors.muted, weight: FontWeight.w800)),
-                    ],
+                    ),
                   ),
-                ),
-              ),
-              PopupMenuButton<String>(
-                onSelected: (v) async {
-                  if (v == 'refresh') await c.refresh();
-                  if (v == 'logout' && context.mounted) await _signOut(context, c);
-                },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'refresh', child: Text('Refresh')),
-                  PopupMenuItem(value: 'logout', child: Text('Sign out')),
                 ],
-              ),
-            ],
+              );
+            },
           ),
-          body: c.loading && s == null
-              ? const Center(child: CircularProgressIndicator(color: AlsColors.orange))
-              : s == null
-              ? _ErrorView(message: c.error ?? 'Couldn’t load your shift', onRetry: c.refresh)
-              : RefreshIndicator(
-                  color: AlsColors.orange,
-                  onRefresh: c.refresh,
-                  child: ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
-                    children: [
-                      if (c.locationProblem != null && s.onShift) _LocationBanner(c),
-                      if (!s.onShift) _OffShift(s: s, c: c) else ..._onShift(context, s, c),
-                    ],
-                  ),
-                ),
         );
       },
     ),
   );
 
   List<Widget> _onShift(BuildContext context, DriverState s, DriverController c) => [
-    _ShiftCard(s: s, c: c),
+    _ShiftStrip(s: s, c: c),
     const SizedBox(height: 18),
     _SectionTitle('On the road', '${s.run.length} of ${s.maxActive}'),
     if (s.run.isEmpty)
       const _Empty('Nothing in the car. Ready orders from your queue show up below.')
     else
-      for (final d in s.run) _DeliveryCard(d: d, onTap: () => _open(context, d)),
+      for (final (i, d) in s.run.indexed) _DeliveryCard(stop: i + 1, d: d, onTap: () => _open(context, d)),
     if (s.readyToTake > 0) ...[
       const SizedBox(height: 10),
       AlsButton(
@@ -147,6 +174,137 @@ Future<void> _signOut(BuildContext context, DriverController c) async {
   await c.session.logout();
 }
 
+/// The cream sheet over the map: grab handle + scrolling content.
+class _Sheet extends StatelessWidget {
+  const _Sheet({required this.scroll, required this.children});
+
+  final ScrollController scroll;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: const BoxDecoration(
+      color: AlsColors.cream,
+      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      boxShadow: [BoxShadow(color: Color(0x33000000), blurRadius: 24, offset: Offset(0, -4))],
+    ),
+    child: ListView(
+      controller: scroll,
+      padding: EdgeInsets.fromLTRB(16, 0, 16, 24 + MediaQuery.paddingOf(context).bottom),
+      children: [
+        Center(
+          child: Container(
+            width: 44,
+            height: 5,
+            margin: const EdgeInsets.only(top: 10, bottom: 14),
+            decoration: BoxDecoration(color: AlsColors.line, borderRadius: BorderRadius.circular(3)),
+          ),
+        ),
+        ...children,
+      ],
+    ),
+  );
+}
+
+/// Floating bar on the map: app + store, live status, menu.
+class _TopBar extends StatelessWidget {
+  const _TopBar({required this.c});
+
+  final DriverController c;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = c.state;
+    return Row(
+      children: [
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+            decoration: _floating,
+            child: Row(
+              children: [
+                const Icon(Icons.delivery_dining_rounded, color: AlsColors.brown, size: 26),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('Al’s Driver', style: AlsText.display(18)),
+                      if (s?.storeName != null)
+                        Text(s!.storeName!, maxLines: 1, overflow: TextOverflow.ellipsis, style: AlsText.body(12, color: AlsColors.muted)),
+                    ],
+                  ),
+                ),
+                ValueListenableBuilder<bool>(
+                  valueListenable: c.session.realtime.connected,
+                  builder: (context, live, _) => Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 9,
+                        height: 9,
+                        decoration: BoxDecoration(color: live ? AlsColors.success : AlsColors.red, shape: BoxShape.circle),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(live ? 'Live' : 'Offline', style: AlsText.body(12, color: AlsColors.muted, weight: FontWeight.w800)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        DecoratedBox(
+          decoration: _floating,
+          child: PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert_rounded, color: AlsColors.brown),
+            onSelected: (v) async {
+              if (v == 'refresh') await c.refresh();
+              if (v == 'logout' && context.mounted) await _signOut(context, c);
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'refresh', child: Text('Refresh')),
+              PopupMenuItem(value: 'logout', child: Text('Sign out')),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+final _floating = BoxDecoration(
+  color: AlsColors.paper.withValues(alpha: 0.96),
+  borderRadius: BorderRadius.circular(18),
+  boxShadow: const [BoxShadow(color: Color(0x26000000), blurRadius: 12, offset: Offset(0, 3))],
+);
+
+class _RoundMapButton extends StatelessWidget {
+  const _RoundMapButton({required this.icon, required this.tooltip, required this.onTap});
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip,
+    child: Material(
+      color: AlsColors.paper,
+      shape: const CircleBorder(),
+      elevation: 4,
+      shadowColor: const Color(0x55000000),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: Padding(padding: const EdgeInsets.all(12), child: Icon(icon, color: AlsColors.brown)),
+      ),
+    ),
+  );
+}
+
 class _OffShift extends StatelessWidget {
   const _OffShift({required this.s, required this.c});
 
@@ -159,22 +317,10 @@ class _OffShift extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        CardBox(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Hi ${s.name.split(' ').first}', style: AlsText.display(28)),
-              const SizedBox(height: 4),
-              Text('You’re off the clock.', style: AlsText.body(16, color: AlsColors.muted)),
-              const SizedBox(height: 16),
-              _Fact(Icons.delivery_dining_rounded, 'Up to ${s.maxActive} orders on the road at once'),
-              _Fact(Icons.format_list_numbered_rounded, 'Up to ${s.maxBacklog} waiting in your queue'),
-              _Fact(Icons.payments_rounded, s.cashEnabled ? 'You take cash-on-delivery orders' : 'Card-paid orders only (no cash)'),
-              if (s.vehicle != null) _Fact(Icons.directions_car_rounded, s.vehicle!),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
+        Text('Hi ${s.name.split(' ').first}', style: AlsText.display(28)),
+        const SizedBox(height: 2),
+        Text('You’re off the clock.', style: AlsText.body(16, color: AlsColors.muted)),
+        const SizedBox(height: 16),
         if (owes)
           Container(
             padding: const EdgeInsets.all(16),
@@ -202,6 +348,18 @@ class _OffShift extends StatelessWidget {
             loading: c.busy,
             onPressed: owes ? () => c.refresh() : () => _run(context, c.startShift),
           ),
+        const SizedBox(height: 18),
+        CardBox(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _Fact(Icons.delivery_dining_rounded, 'Up to ${s.maxActive} orders on the road at once'),
+              _Fact(Icons.format_list_numbered_rounded, 'Up to ${s.maxBacklog} waiting in your queue'),
+              _Fact(Icons.payments_rounded, s.cashEnabled ? 'You take cash-on-delivery orders' : 'Card-paid orders only (no cash)'),
+              if (s.vehicle != null) _Fact(Icons.directions_car_rounded, s.vehicle!),
+            ],
+          ),
+        ),
         const SizedBox(height: 12),
         Text(
           'While you’re on the clock the app shares your location so customers can follow their order. It stops when you end your shift.',
@@ -213,31 +371,35 @@ class _OffShift extends StatelessWidget {
   }
 }
 
-class _ShiftCard extends StatelessWidget {
-  const _ShiftCard({required this.s, required this.c});
+/// On-the-clock summary at the top of the sheet.
+class _ShiftStrip extends StatelessWidget {
+  const _ShiftStrip({required this.s, required this.c});
 
   final DriverState s;
   final DriverController c;
 
   @override
   Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(16),
+    padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
     decoration: BoxDecoration(
       gradient: const LinearGradient(colors: [Color(0xFF5A210F), Color(0xFF3B1508)]),
       borderRadius: BorderRadius.circular(20),
     ),
     child: Row(
       children: [
+        Container(
+          width: 10,
+          height: 10,
+          decoration: const BoxDecoration(color: Color(0xFF6FD86F), shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 10),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('On the clock', style: AlsText.display(22, color: AlsColors.cream)),
-              Text('since ${clock(s.shiftStartedAt!)}', style: AlsText.body(13, color: AlsColors.orangeLight)),
-              if (s.cashEnabled) ...[
-                const SizedBox(height: 6),
-                Text('Cash collected: ${money(s.cashCollectedCents)}', style: AlsText.body(14, color: AlsColors.cream, weight: FontWeight.w800)),
-              ],
+              Text('On the clock · since ${clock(s.shiftStartedAt!)}', style: AlsText.body(15, color: AlsColors.cream, weight: FontWeight.w900)),
+              if (s.cashEnabled)
+                Text('Cash collected: ${money(s.cashCollectedCents)}', style: AlsText.body(13, color: AlsColors.orangeLight, weight: FontWeight.w800)),
             ],
           ),
         ),
@@ -272,8 +434,9 @@ class _ShiftCard extends StatelessWidget {
 }
 
 class _DeliveryCard extends StatelessWidget {
-  const _DeliveryCard({required this.d, required this.onTap});
+  const _DeliveryCard({required this.stop, required this.d, required this.onTap});
 
+  final int stop;
   final DriverDelivery d;
   final VoidCallback onTap;
 
@@ -287,21 +450,23 @@ class _DeliveryCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(14),
           child: Row(
             children: [
+              StopBadge(number: stop, size: 36),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       children: [
-                        Text('#${d.number}', style: AlsText.display(22)),
+                        Text('#${d.number}', style: AlsText.display(20)),
                         const SizedBox(width: 8),
                         if (d.collectsCash) _Pill('COLLECT ${money(d.cashDueCents)}', AlsColors.red) else const _Pill('PAID', AlsColors.success),
                       ],
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 2),
                     Text(d.customerName, style: AlsText.body(15, weight: FontWeight.w800)),
                     if (d.address != null) Text(d.address!.full, style: AlsText.body(14, color: AlsColors.brownSoft)),
                     if (d.problem != null) Text('Reported: ${d.problem}', style: AlsText.body(13, color: AlsColors.red, weight: FontWeight.w800)),
@@ -368,9 +533,8 @@ class _LocationBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.only(bottom: 12),
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(color: AlsColors.cheese.withValues(alpha: 0.35), borderRadius: BorderRadius.circular(14)),
+    padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+    decoration: _floating.copyWith(color: const Color(0xFFFFF1C2)),
     child: Row(
       children: [
         const Icon(Icons.location_off_rounded, color: AlsColors.brown),
@@ -416,7 +580,7 @@ class _Empty extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(16),
-    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(16)),
+    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(16)),
     child: Text(text, style: AlsText.body(14, color: AlsColors.muted)),
   );
 }
@@ -461,17 +625,15 @@ class _ErrorView extends StatelessWidget {
   final Future<void> Function() onRetry;
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(message, textAlign: TextAlign.center, style: AlsText.body(15)),
-          const SizedBox(height: 12),
-          AlsButton(label: 'Try again', expand: false, onPressed: onRetry),
-        ],
-      ),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(16),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(message, textAlign: TextAlign.center, style: AlsText.body(15)),
+        const SizedBox(height: 12),
+        AlsButton(label: 'Try again', expand: false, onPressed: onRetry),
+      ],
     ),
   );
 }
