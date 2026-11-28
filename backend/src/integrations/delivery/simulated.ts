@@ -81,7 +81,7 @@ export async function runSimulation(externalId: string, orderId: string, store: 
         status: 'confirmed',
         driverName: driver.name,
         driverVehicle: driver.vehicle,
-        driverPhone: '+13125550199',
+        driverPhone: '+14025550199',
         driverLat: start.lat,
         driverLng: start.lng,
       });

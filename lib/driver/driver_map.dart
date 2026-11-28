@@ -41,7 +41,7 @@ class DriverMapState extends State<DriverMap> {
   String _fitted = '';
 
   // Something sensible before we know the store or the phone's position.
-  static const _fallback = LatLng(41.8781, -87.6298);
+  static const _fallback = LatLng(40.8136, -96.7026); // downtown Lincoln, NE
 
   // Softer, warmer tiles so the map sits behind the cream UI instead of fighting it.
   static const _soft = ColorFilter.matrix(<double>[

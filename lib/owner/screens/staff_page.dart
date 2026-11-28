@@ -410,7 +410,7 @@ class _StaffDialogState extends State<_StaffDialog> {
               ),
               const SizedBox(height: 12),
             ],
-            TextField(controller: name, decoration: InputDecoration(labelText: role == 'kitchen' ? 'Name (e.g. Lincoln Park Kitchen)' : 'Name')),
+            TextField(controller: name, decoration: InputDecoration(labelText: role == 'kitchen' ? 'Name (e.g. Downtown Kitchen)' : 'Name')),
             const SizedBox(height: 8),
             TextField(controller: phone, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'Phone (they can sign in with it)')),
             const SizedBox(height: 8),

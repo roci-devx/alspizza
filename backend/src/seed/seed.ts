@@ -51,10 +51,14 @@ const HOURS: Record<string, [string, string] | null> = {
 };
 
 const STORES = [
-  { slug: 'lincoln-park', name: "Al's Pizza — Lincoln Park", phone: '+13125550101', line1: '2418 N Clark St', city: 'Chicago', state: 'IL', zip: '60614', lat: 41.9262, lng: -87.6408, volume: 1.0, ownDrivers: 0 },
-  { slug: 'wicker-park', name: "Al's Pizza — Wicker Park", phone: '+13125550102', line1: '1550 N Milwaukee Ave', city: 'Chicago', state: 'IL', zip: '60622', lat: 41.9097, lng: -87.6772, volume: 0.8, ownDrivers: 0 },
-  { slug: 'south-loop', name: "Al's Pizza — South Loop", phone: '+13125550103', line1: '1200 S Michigan Ave', city: 'Chicago', state: 'IL', zip: '60605', lat: 41.867, lng: -87.6243, volume: 0.65, ownDrivers: 0 },
+  { slug: 'downtown', name: "Al's Pizza — Downtown", phone: '+14025550101', line1: '1445 K St', city: 'Lincoln', state: 'NE', zip: '68508', lat: 40.8080011, lng: -96.6997198, volume: 1.0, ownDrivers: 0 },
+  { slug: 'college-view', name: "Al's Pizza — College View", phone: '+14025550102', line1: '4724 Calvert St', city: 'Lincoln', state: 'NE', zip: '68506', lat: 40.7771335, lng: -96.6549932, volume: 0.8, ownDrivers: 0 },
+  { slug: 'havelock', name: "Al's Pizza — Havelock", phone: '+14025550103', line1: '6145 Havelock Ave', city: 'Lincoln', state: 'NE', zip: '68507', lat: 40.8568119, lng: -96.6359862, volume: 0.65, ownDrivers: 0 },
 ];
+
+// Lincoln, NE: 7.25% sales tax (5.5% state + 1.75% city) on top of the city's 2% restaurant occupation tax,
+// which is itself taxed — the city's own example bills $50 food as $1.00 + $3.70 = 9.395%.
+const LINCOLN_TAX_RATE = 0.09395;
 
 const PROMOS: Prisma.PromoCodeCreateInput[] = [
   { code: 'WELCOME15', description: '15% off your first app order', type: 'percent', value: 15, channel: 'In-App', campaign: 'App onboarding', isPublic: true, firstOrderOnly: true },
@@ -69,9 +73,9 @@ const PROMOS: Prisma.PromoCodeCreateInput[] = [
 
 const FIRST = ['James', 'Maria', 'Ahmed', 'Sofia', 'Liam', 'Aaliyah', 'Noah', 'Mei', 'Ethan', 'Fatima', 'Lucas', 'Grace', 'Mateo', 'Chloe', 'Daniel', 'Zara', 'Jackson', 'Priya', 'Owen', 'Imani', 'Caleb', 'Nora', 'Elijah', 'Hana', 'Isaac', 'Ruby', 'Marcus', 'Leila', 'Tyler', 'Ava', 'Jordan', 'Sam', 'Riley', 'Alex', 'Kenji', 'Abena', 'Diego', 'Olivia', 'Yusuf', 'Emma'];
 const LAST = ['Johnson', 'Garcia', 'Nguyen', 'Patel', 'Kim', 'Okafor', 'Rossi', 'Murphy', 'Cohen', 'Silva', 'Novak', 'Haddad', 'Brooks', 'Lopez', 'Tanaka', 'Mensah', 'Walsh', 'Ivanova', 'Reyes', 'Bennett', 'Shah', 'Adeyemi', 'Kowalski', 'Moreau'];
-const STREETS = ['W Armitage Ave', 'N Halsted St', 'W Fullerton Ave', 'N Sheffield Ave', 'W Division St', 'N Damen Ave', 'W North Ave', 'S Wabash Ave', 'S State St', 'W Roosevelt Rd', 'N Wells St', 'W Belden Ave'];
+const STREETS = ['O St', 'S 27th St', 'Vine St', 'S 48th St', 'Holdrege St', 'S 17th St', 'Sheridan Blvd', 'A St', 'Randolph St', 'N 33rd St', 'Van Dorn St', 'Normal Blvd'];
 const SOURCES = [['Instagram', 30], ['Friend', 22], ['Google', 16], ['TikTok', 14], ['Flyer', 8], ['Facebook', 6], ['Other', 4]] as const;
-const AREA = ['312', '773', '872', '708', '630', '847'];
+const AREA = ['402', '531', '308', '712', '785', '515'];
 const DRIVERS = ['Marcus T.', 'Priya K.', 'Diego R.', 'Hannah L.', 'Jamal W.', 'Chen Y.', 'Sasha B.'];
 
 async function main() {
@@ -132,6 +136,7 @@ async function main() {
           lat: s.lat,
           lng: s.lng,
           timezone: 'America/Chicago',
+          taxRate: LINCOLN_TAX_RATE,
           hoursJson: JSON.stringify(HOURS),
           ownDriversOnDuty: s.ownDrivers,
           cashOnDelivery: true,
@@ -141,17 +146,17 @@ async function main() {
     );
   }
 
-  // Kitchen tablets and drivers (Al's Kitchen / Al's Driver). Lincoln Park has the one-tap demo logins;
+  // Kitchen tablets and drivers (Al's Kitchen / Al's Driver). Downtown has the one-tap demo logins;
   // the others get random passwords the owner can reset from Staff.
   const staffHash = await bcrypt.hash(crypto.randomBytes(12).toString('base64url'), 10);
   const STAFF = [
     { store: 0, role: 'kitchen', name: DEMO_ACCOUNTS.kitchen.name, email: DEMO_ACCOUNTS.kitchen.email, password: DEMO_ACCOUNTS.kitchen.password },
-    { store: 0, role: 'driver', name: DEMO_ACCOUNTS.driver.name, email: DEMO_ACCOUNTS.driver.email, password: DEMO_ACCOUNTS.driver.password, phone: '+13125550161', cash: true, vehicle: 'Silver Honda Civic' },
-    { store: 0, role: 'driver', name: 'Priya K.', phone: '+13125550162', cash: false, vehicle: 'Blue Toyota Prius' },
-    { store: 1, role: 'kitchen', name: 'Wicker Park Kitchen', email: 'kitchen.wicker@alspizza.com' },
-    { store: 1, role: 'driver', name: 'Diego R.', phone: '+13125550163', cash: true, vehicle: 'Red Kia Soul' },
-    { store: 2, role: 'kitchen', name: 'South Loop Kitchen', email: 'kitchen.southloop@alspizza.com' },
-    { store: 2, role: 'driver', name: 'Hannah L.', phone: '+13125550164', cash: false, vehicle: 'White Ford Focus' },
+    { store: 0, role: 'driver', name: DEMO_ACCOUNTS.driver.name, email: DEMO_ACCOUNTS.driver.email, password: DEMO_ACCOUNTS.driver.password, phone: '+14025550161', cash: true, vehicle: 'Silver Honda Civic' },
+    { store: 0, role: 'driver', name: 'Priya K.', phone: '+14025550162', cash: false, vehicle: 'Blue Toyota Prius' },
+    { store: 1, role: 'kitchen', name: 'College View Kitchen', email: 'kitchen.collegeview@alspizza.com' },
+    { store: 1, role: 'driver', name: 'Diego R.', phone: '+14025550163', cash: true, vehicle: 'Red Kia Soul' },
+    { store: 2, role: 'kitchen', name: 'Havelock Kitchen', email: 'kitchen.havelock@alspizza.com' },
+    { store: 2, role: 'driver', name: 'Hannah L.', phone: '+14025550164', cash: false, vehicle: 'White Ford Focus' },
   ] as const;
   for (const s of STAFF) {
     const store = stores[s.store]!;
@@ -216,7 +221,7 @@ async function main() {
     people.push({
       id: crypto.randomUUID(),
       name,
-      // Fictional 555-01xx numbers spread across Chicago-area codes (6 × 100 unique).
+      // Fictional 555-01xx numbers: Lincoln's codes plus nearby ones (students and newcomers), 6 × 100 unique.
       phone: `+1${AREA[i % AREA.length]}55501${String(Math.floor(i / AREA.length) % 100).padStart(2, '0')}`,
       email: guest ? null : `${name.toLowerCase().replace(/[^a-z]+/g, '.')}${i}@example.com`,
       guest,
@@ -227,7 +232,7 @@ async function main() {
       joinAt: i < 90 ? launch : minutes(launch, rand() * 60 * 24 * 60),
     });
   }
-  const demoCustomer = { id: crypto.randomUUID(), name: DEMO_ACCOUNTS.customer.name, phone: '+13125550150', email: DEMO_ACCOUNTS.customer.email, guest: false, source: 'Instagram', weight: 0.05, joinAt: launch };
+  const demoCustomer = { id: crypto.randomUUID(), name: DEMO_ACCOUNTS.customer.name, phone: '+14025550190', email: DEMO_ACCOUNTS.customer.email, guest: false, source: 'Instagram', weight: 0.05, joinAt: launch };
   people.unshift(demoCustomer);
   const choosePerson = (at: Date) => {
     const active = people.filter((p) => p.joinAt <= at);
@@ -335,7 +340,7 @@ async function main() {
         customerPhone: person.phone,
         customerEmail: person.email,
         addressJson: delivery
-          ? JSON.stringify({ line1: `${Math.floor(between(600, 2900))} ${pick(STREETS)}`, line2: rand() < 0.4 ? `Apt ${Math.floor(between(1, 40))}${pick(['A', 'B', 'C', 'F'])}` : null, city: 'Chicago', state: 'IL', zip: store.zip, lat: customerLat, lng: customerLng, instructions: rand() < 0.3 ? pick(['Leave at the door', 'Ring buzzer 2', 'Call when outside', 'Side entrance']) : null })
+          ? JSON.stringify({ line1: `${Math.floor(between(600, 2900))} ${pick(STREETS)}`, line2: rand() < 0.4 ? `Apt ${Math.floor(between(1, 40))}${pick(['A', 'B', 'C', 'F'])}` : null, city: 'Lincoln', state: 'NE', zip: store.zip, lat: customerLat, lng: customerLng, instructions: rand() < 0.3 ? pick(['Leave at the door', 'Ring buzzer 2', 'Call when outside', 'Side entrance']) : null })
           : null,
         itemsCount: priced.reduce((s, l) => s + l.quantity, 0),
         subtotalCents: subtotal,
@@ -387,7 +392,7 @@ async function main() {
         providerFeeCents: provider === 'own' ? 0 : Math.round(between(675, 1150)),
         driverName: !live || stageIndex >= 1 ? pick(DRIVERS) : null,
         driverVehicle: !live || stageIndex >= 1 ? pick(['Silver Honda Civic', 'Blue Toyota Prius', 'Red Vespa scooter', 'White Kia Soul']) : null,
-        driverPhone: !live || stageIndex >= 1 ? '+13125550199' : null,
+        driverPhone: !live || stageIndex >= 1 ? '+14025550199' : null,
         driverLat: live && stageIndex >= 1 ? (atStore ? store.lat + 0.006 : (store.lat + customerLat) / 2) : null,
         driverLng: live && stageIndex >= 1 ? (atStore ? store.lng - 0.004 : (store.lng + customerLng) / 2) : null,
         dropoffEta: minutes(paidAt, prep + 22),
@@ -448,7 +453,7 @@ async function main() {
   }
   await prisma.counter.create({ data: { id: 'order_number', value: 1000 + drafts.length } });
   await prisma.address.create({
-    data: { userId: demoCustomer.id, label: 'Home', line1: '2230 N Lincoln Ave', city: 'Chicago', state: 'IL', zip: '60614', lat: 41.9228, lng: -87.6496, instructions: 'Ring buzzer 3' },
+    data: { userId: demoCustomer.id, label: 'Home', line1: '1400 R St', city: 'Lincoln', state: 'NE', zip: '68588', lat: 40.8176367, lng: -96.7004306, instructions: 'Ring buzzer 3' },
   });
 
   console.log(`   ${drafts.length} orders, ${people.length} customers`);

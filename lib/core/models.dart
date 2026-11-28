@@ -133,7 +133,7 @@ class StoreInfo {
   /// A driver who takes cash is on the clock right now (checkout re-checks before showing it).
   final bool cashOnDelivery;
 
-  /// "Lincoln Park" from "Al's Pizza — Lincoln Park".
+  /// "Downtown" from "Al's Pizza — Downtown".
   String get shortName => name.contains('—') ? name.split('—').last.trim() : name;
 
   factory StoreInfo.fromJson(Json j) => StoreInfo(
