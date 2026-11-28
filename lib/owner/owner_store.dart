@@ -82,6 +82,12 @@ class OwnerStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// After a store's name, location or time zone changes in Settings.
+  Future<void> reloadStores() async {
+    await _loadMe();
+    notifyListeners();
+  }
+
   Future<void> _loadMe() async {
     final res = await api.get('/owner/me');
     ownerName = (res['user'] as Json?)?['name'] as String?;

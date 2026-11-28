@@ -95,6 +95,38 @@ export async function dashboard(spec: RangeSpec) {
     prisma.promoCode.findMany({ orderBy: { createdAt: 'asc' } }),
   ]);
 
+  // Per-store numbers + where each store is, for the owner's map (state → city → store).
+  const [storeRows, liveByStore] = await Promise.all([
+    prisma.store.findMany({
+      where: { id: { in: storeIds } },
+      orderBy: { name: 'asc' },
+      select: { id: true, name: true, line1: true, city: true, state: true, zip: true, lat: true, lng: true, acceptingOrders: true },
+    }),
+    prisma.order.groupBy({ by: ['storeId'], where: { storeId: { in: storeIds }, status: { in: ACTIVE_ORDER_STATUSES } }, _count: { _all: true } }),
+  ]);
+  const live = new Map(liveByStore.map((r) => [r.storeId, r._count._all]));
+  const byStore = storeRows.map((s) => {
+    const c = summarize(
+      current.filter((o) => o.storeId === s.id),
+      firstOrderAt,
+      start,
+    );
+    const p = summarize(
+      previous.filter((o) => o.storeId === s.id),
+      firstOrderAt,
+      prevStart,
+    );
+    return {
+      ...s,
+      netSalesCents: c.netSalesCents,
+      orders: c.orders,
+      aovCents: c.aovCents,
+      customers: c.customers,
+      inProgress: live.get(s.id) ?? 0,
+      deltas: { netSales: pct(c.netSalesCents, p.netSalesCents), orders: pct(c.orders, p.orders) },
+    };
+  });
+
   // Daily series + 12-point sparklines.
   const daily = Array.from({ length: days }, (_, i) => ({ date: addDays(spec.from, i), orders: 0, netSalesCents: 0 }));
   const dayIndex = new Map(daily.map((d, i) => [d.date, i]));
@@ -221,6 +253,7 @@ export async function dashboard(spec: RangeSpec) {
     payments: tally((o) => o.paymentMethod?.replace(/ \(demo\)$/, '').replace(/^(Visa|Mastercard|Amex|Discover) •••• \d+$/, 'Card')),
     promos: promoRows,
     channels: [...channels.values()].sort((a, b) => b.netSalesCents - a.netSalesCents),
+    stores: byStore,
   };
 }
 

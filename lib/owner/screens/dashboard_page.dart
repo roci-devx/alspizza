@@ -9,6 +9,7 @@ import '../../core/widgets/ui.dart';
 import '../owner_store.dart';
 import '../widgets/charts.dart';
 import '../widgets/owner_ui.dart';
+import '../widgets/store_map.dart';
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
@@ -143,6 +144,20 @@ class _Content extends StatelessWidget {
             );
           },
         ),
+        if (((data['stores'] as List?) ?? const []).isNotEmpty) ...[
+          const SizedBox(height: 18),
+          Builder(
+            builder: (context) {
+              final owner = context.read<OwnerStore>();
+              return StoreMapPanel(
+                stores: (data['stores'] as List).cast<Json>(),
+                rangeLabel: owner.rangeLabel,
+                onOpenStore: owner.setStore,
+                onShowAll: owner.storeId == 'all' ? null : () => owner.setStore('all'),
+              );
+            },
+          ),
+        ],
         const SizedBox(height: 18),
         Panel(
           title: 'Net sales',

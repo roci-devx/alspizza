@@ -5,7 +5,7 @@ import { config, integrations } from '../config.js';
 import { json, prisma } from '../db.js';
 import { issueDownloadToken, readToken, requireOwner } from '../lib/auth.js';
 import { badRequest, notFound, unauthorized } from '../lib/http.js';
-import { localDate } from '../lib/time.js';
+import { isValidTimeZone, localDate, timeZoneForUsState } from '../lib/time.js';
 import { POS_OPTIONS } from '../integrations/pos/index.js';
 import { customers, dashboard, PAID } from '../services/analytics.service.js';
 import { listMessages, postMessage } from '../services/chat.service.js';
@@ -252,10 +252,24 @@ ownerRoutes.patch('/owner/stores/:id/settings', async (req, res) => {
       reportTime: hhmm,
       reportEmail: z.string().trim().email().nullable().or(z.literal('').transform(() => null)),
       hours: z.record(z.tuple([hhmm, hhmm]).nullable()),
+      // Location (picked from the address search, so it comes with coordinates).
+      line1: z.string().trim().min(1).max(120),
+      city: z.string().trim().min(1).max(80),
+      state: z.string().trim().min(2).max(40),
+      zip: z.string().trim().max(12),
+      lat: z.number().min(-90).max(90),
+      lng: z.number().min(-180).max(180),
+      timezone: z.string().refine(isValidTimeZone, 'Unknown time zone'),
     })
     .partial()
     .parse(req.body);
+  if ((body.lat === undefined) !== (body.lng === undefined)) throw badRequest('Send both lat and lng');
   const { hours, ...rest } = body;
+  // Moving a store to another state moves its clock too (hours, "open now", reports), unless the owner set one.
+  if (rest.state && !rest.timezone) {
+    const tz = timeZoneForUsState(rest.state);
+    if (tz) rest.timezone = tz;
+  }
   const store = await prisma.store.update({ where: { id: req.params.id }, data: { ...rest, ...(hours ? { hoursJson: JSON.stringify(hours) } : {}) } });
   if (rest.overflowToCouriers !== undefined) await runDispatch(store.id);
   res.json({ store: { ...store, hours: json.parse(store.hoursJson, {}) } });

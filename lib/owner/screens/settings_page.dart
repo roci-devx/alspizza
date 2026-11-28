@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -75,8 +77,12 @@ class _SettingsPageState extends State<SettingsPage> {
         'posLocationId': _posLocation.text.trim().isEmpty ? null : _posLocation.text.trim(),
         'reportEmail': _reportEmail.text.trim(),
       });
+      final moved = _draft.containsKey('lat');
       await _load(_storeId!);
-      if (mounted) showToast(context, 'Settings saved');
+      if (!mounted) return;
+      // Name, time zone and map pins live in the shared store list too.
+      await context.read<OwnerStore>().reloadStores();
+      if (mounted) showToast(context, moved ? 'Saved. The store is at its new address now.' : 'Settings saved');
     } on ApiException catch (e) {
       if (mounted) showError(context, e);
     } finally {
@@ -115,6 +121,8 @@ class _SettingsPageState extends State<SettingsPage> {
                             controller: _phone,
                             decoration: const InputDecoration(labelText: 'Phone'),
                           ),
+                          const SizedBox(height: 12),
+                          _location(),
                           const SizedBox(height: 8),
                           _switch('Accepting online orders', 'Pause the app during a rush or outage', 'acceptingOrders'),
                           _switch('Pickup', null, 'pickupEnabled'),
@@ -293,6 +301,54 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  /// Address + "Change": customers see distance, delivery range and pickup directions from here.
+  Widget _location() {
+    final moved = _draft.containsKey('lat');
+    final zip = _v<String?>('zip') ?? '';
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: moved ? const Color(0xFFFFF3C4) : AlsColors.paper,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: moved ? AlsColors.orange : AlsColors.line),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.place_rounded, color: AlsColors.orangeDeep),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(_v<String>('line1'), style: AlsText.body(14, weight: FontWeight.w800)),
+                Text('${_v<String>('city')}, ${_v<String>('state')}${zip.isEmpty ? '' : ' $zip'}', style: AlsText.body(13, color: AlsColors.muted)),
+                if (moved)
+                  Text(
+                    'New address: press Save changes to move the store',
+                    style: AlsText.body(12, color: AlsColors.orangeDeep, weight: FontWeight.w800),
+                  ),
+              ],
+            ),
+          ),
+          TextButton.icon(onPressed: _pickLocation, icon: const Icon(Icons.edit_location_alt_rounded), label: const Text('Change')),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _pickLocation() async {
+    final picked = await showDialog<Json>(
+      context: context,
+      builder: (_) => _AddressSearchDialog(api: context.read<OwnerStore>().api),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      for (final k in const ['line1', 'city', 'state', 'zip', 'lat', 'lng']) {
+        _draft[k] = picked[k];
+      }
+    });
+  }
+
   Widget _switch(String label, String? hint, String key, {Object on = true, Object off = false}) => SwitchListTile(
     contentPadding: EdgeInsets.zero,
     value: _v<Object>(key) == on,
@@ -392,4 +448,100 @@ class _Integrations extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Type an address, pick a match; returns the geocoded result (line1, city, state, zip, lat, lng).
+class _AddressSearchDialog extends StatefulWidget {
+  const _AddressSearchDialog({required this.api});
+
+  final ApiClient api;
+
+  @override
+  State<_AddressSearchDialog> createState() => _AddressSearchDialogState();
+}
+
+class _AddressSearchDialogState extends State<_AddressSearchDialog> {
+  final _q = TextEditingController();
+  Timer? _debounce;
+  List<Json> _results = const [];
+  bool _searching = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _q.dispose();
+    super.dispose();
+  }
+
+  void _changed(String text) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 450), () => _search(text.trim()));
+  }
+
+  Future<void> _search(String q) async {
+    if (q.length < 4) return setState(() => _results = const []);
+    setState(() {
+      _searching = true;
+      _error = null;
+    });
+    try {
+      final res = await widget.api.get('/geo/search', query: {'q': q});
+      if (!mounted || _q.text.trim() != q) return;
+      setState(() => _results = ((res['results'] as List?) ?? const []).cast<Json>());
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _searching = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Store address'),
+    content: SizedBox(
+      width: 460,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _q,
+            autofocus: true,
+            onChanged: _changed,
+            decoration: InputDecoration(
+              hintText: 'Street, city, state (e.g. 1200 N St, Lincoln, NE)',
+              prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _searching
+                  ? const Padding(
+                      padding: EdgeInsets.all(14),
+                      child: SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                    )
+                  : null,
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (_error != null) Text(_error!, style: AlsText.body(13, color: AlsColors.red)),
+          if (!_searching && _error == null && _q.text.trim().length >= 4 && _results.isEmpty)
+            Text('No match yet. Try adding the city and state.', style: AlsText.body(13, color: AlsColors.muted)),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 320),
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                for (final r in _results)
+                  ListTile(
+                    leading: const Icon(Icons.place_outlined, color: AlsColors.orangeDeep),
+                    title: Text(r['line1'] as String? ?? '', style: AlsText.body(14, weight: FontWeight.w800)),
+                    subtitle: Text('${r['city']}, ${r['state']} ${r['zip'] ?? ''}'.trim(), style: AlsText.body(13, color: AlsColors.muted)),
+                    onTap: () => Navigator.pop(context, r),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+    actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel'))],
+  );
 }
