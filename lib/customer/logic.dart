@@ -3,7 +3,8 @@ import 'dart:math' as math;
 import '../core/models.dart';
 
 final _rnd = math.Random();
-String newLineKey() => '${DateTime.now().microsecondsSinceEpoch}-${_rnd.nextInt(1 << 32)}';
+// Not `1 << 32`: on the web that shift wraps to 0, nextInt(0) throws, and nothing could be added to the cart.
+String newLineKey() => '${DateTime.now().microsecondsSinceEpoch}-${_rnd.nextInt(0x7fffffff)}';
 
 String pizzaSummary(PizzaConfig cfg, PizzaSelection sel, PizzaOptions o) {
   final size = o.size(sel.size);

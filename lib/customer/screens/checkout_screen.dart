@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -105,6 +107,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   Future<void> _setFulfillment(Fulfillment f) async {
     await context.read<OrderingStore>().setFulfillment(f);
+    unawaited(_checkCashOnDelivery()); // a driver may have clocked in since checkout opened
     await _refresh(requote: true);
   }
 
@@ -119,6 +122,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final s = await pickStore(context);
     if (s == null || !mounted) return;
     await context.read<OrderingStore>().setStore(s);
+    setState(() => _cod = null); // the old store's answer doesn't apply
+    unawaited(_checkCashOnDelivery());
     await _refresh(requote: true);
   }
 
@@ -245,6 +250,18 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         label: methodLabel(m, pickup: !delivery),
                         selected: _method == m,
                         onTap: () => setState(() => _method = m),
+                      ),
+                    ),
+                  // Say why cash isn't offered instead of leaving people hunting for it.
+                  if (!methods.contains(PayMethod.cash) && (delivery || (store?.cashEnabled ?? false)))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: _MethodTile(
+                        method: PayMethod.cash,
+                        label: methodLabel(PayMethod.cash, pickup: !delivery),
+                        note: delivery ? 'Not available right now. Pay by card, or switch to pickup and pay at the store.' : null,
+                        selected: false,
+                        onTap: null,
                       ),
                     ),
                 ],
@@ -549,45 +566,57 @@ class _EtaCard extends StatelessWidget {
 }
 
 class _MethodTile extends StatelessWidget {
-  const _MethodTile({required this.method, required this.selected, required this.onTap, this.label});
+  const _MethodTile({required this.method, required this.selected, required this.onTap, this.label, this.note});
 
   final PayMethod method;
   final String? label;
+
+  /// Greyed-out explanation; set together with a null [onTap] for a method that can't be used now.
+  final String? note;
   final bool selected;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => TapScale(
-    onTap: onTap,
-    scale: 0.98,
-    child: AnimatedContainer(
-      duration: const Duration(milliseconds: 220),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: selected ? AlsColors.orange : AlsColors.line, width: selected ? 2 : 1.5),
-        boxShadow: selected ? alsShadow : null,
-      ),
-      child: Row(
-        children: [
-          Icon(method.icon, color: AlsColors.brown, size: 26),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Text(label ?? method.label, style: AlsText.body(16, weight: FontWeight.w800)),
-          ),
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            width: 24,
-            height: 24,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: selected ? AlsColors.orange : Colors.transparent,
-              border: Border.all(color: selected ? AlsColors.orange : AlsColors.line, width: 2),
+  Widget build(BuildContext context) => Opacity(
+    opacity: onTap == null ? 0.55 : 1,
+    child: TapScale(
+      onTap: onTap,
+      scale: 0.98,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: onTap == null ? AlsColors.creamDeep : Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: selected ? AlsColors.orange : AlsColors.line, width: selected ? 2 : 1.5),
+          boxShadow: selected ? alsShadow : null,
+        ),
+        child: Row(
+          children: [
+            Icon(method.icon, color: AlsColors.brown, size: 26),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label ?? method.label, style: AlsText.body(16, weight: FontWeight.w800)),
+                  if (note != null) ...[const SizedBox(height: 2), Text(note!, style: AlsText.body(13, color: AlsColors.muted))],
+                ],
+              ),
             ),
-            child: selected ? const Icon(Icons.check_rounded, size: 16, color: AlsColors.brown) : null,
-          ),
-        ],
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: selected ? AlsColors.orange : Colors.transparent,
+                border: Border.all(color: selected ? AlsColors.orange : AlsColors.line, width: 2),
+              ),
+              child: selected ? const Icon(Icons.check_rounded, size: 16, color: AlsColors.brown) : null,
+            ),
+          ],
+        ),
       ),
     ),
   );
