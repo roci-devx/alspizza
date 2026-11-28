@@ -1,3 +1,20 @@
+import java.util.Properties
+
+// Release signing with Al's Pizza's upload key, which is never in the repo. Cloud builds pass it
+// in ALS_KEYSTORE_* environment variables; this laptop reads ~/.alspizza-signing/signing.properties.
+// With neither, release builds use the debug key so `flutter run --release` still works.
+val releaseSigning: Map<String, String>? = run {
+    val env = System.getenv()
+    val envStore = env["ALS_KEYSTORE_FILE"]
+    if (envStore != null) {
+        val pass = env["ALS_KEYSTORE_PASSWORD"] ?: ""
+        mapOf("storeFile" to envStore, "storePassword" to pass, "keyAlias" to (env["ALS_KEY_ALIAS"] ?: "upload"), "keyPassword" to (env["ALS_KEY_PASSWORD"] ?: pass))
+    } else {
+        val f = File(System.getProperty("user.home"), ".alspizza-signing/signing.properties")
+        if (!f.exists()) null else Properties().apply { f.inputStream().use { load(it) } }.let { p -> p.stringPropertyNames().associateWith { p.getProperty(it) } }
+    }
+}
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -35,11 +52,20 @@ android {
         checkReleaseBuilds = false
     }
 
+    signingConfigs {
+        releaseSigning?.let { s ->
+            create("release") {
+                storeFile = file(s.getValue("storeFile"))
+                storePassword = s.getValue("storePassword")
+                keyAlias = s.getValue("keyAlias")
+                keyPassword = s.getValue("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (releaseSigning != null) "release" else "debug")
         }
     }
 }
