@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'font_licenses.dart';
 
 /// Brand palette sampled from the Al's Pizza logo.
 abstract final class AlsColors {
@@ -32,15 +33,23 @@ abstract final class AlsColors {
   static const deltaBad = Color(0xFFD03B3B);
 }
 
+/// Text styles. The fonts are bundled (pubspec.yaml `fonts:`), so nothing is downloaded at
+/// runtime. The customer app and web builds know them as "Nunito"/"Fredoka"; the staff apps
+/// (owner_app, kitchen_app, driver_app) get them from this package as "packages/als/…".
 abstract final class AlsText {
+  static const nunito = 'Nunito';
+  static const fredoka = 'Fredoka';
+  static const nunitoFallback = ['packages/als/Nunito'];
+  static const fredokaFallback = ['packages/als/Fredoka'];
+
   static TextStyle display(double size, {Color color = AlsColors.brown, FontWeight weight = FontWeight.w700, double? height}) =>
-      GoogleFonts.fredoka(fontSize: size, fontWeight: weight, color: color, height: height ?? 1.1);
+      TextStyle(fontFamily: fredoka, fontFamilyFallback: fredokaFallback, fontSize: size, fontWeight: weight, color: color, height: height ?? 1.1);
 
   static TextStyle body(double size, {Color color = AlsColors.ink, FontWeight weight = FontWeight.w600, double? height}) =>
-      GoogleFonts.nunito(fontSize: size, fontWeight: weight, color: color, height: height ?? 1.35);
+      TextStyle(fontFamily: nunito, fontFamilyFallback: nunitoFallback, fontSize: size, fontWeight: weight, color: color, height: height ?? 1.35);
 
   static TextStyle label(double size, {Color color = AlsColors.muted}) =>
-      GoogleFonts.nunito(fontSize: size, fontWeight: FontWeight.w800, color: color, letterSpacing: 0.6);
+      TextStyle(fontFamily: nunito, fontFamilyFallback: nunitoFallback, fontSize: size, fontWeight: FontWeight.w800, color: color, letterSpacing: 0.6);
 }
 
 ThemeData buildAlsTheme() {
@@ -54,7 +63,9 @@ ThemeData buildAlsTheme() {
     surface: AlsColors.cream,
     onSurface: AlsColors.ink,
   );
-  final text = GoogleFonts.nunitoTextTheme().apply(bodyColor: AlsColors.ink, displayColor: AlsColors.brown);
+  registerFontLicenses();
+  final text = ThemeData(useMaterial3: true).textTheme
+      .apply(fontFamily: AlsText.nunito, fontFamilyFallback: AlsText.nunitoFallback, bodyColor: AlsColors.ink, displayColor: AlsColors.brown);
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,

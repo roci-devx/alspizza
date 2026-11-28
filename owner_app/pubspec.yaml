@@ -1,7 +1,7 @@
 name: als_owner
 description: "Al's Owner — the owner dashboard as a native Android & iOS app (screens live in package:als/owner)."
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.1+2
 
 environment:
   sdk: ^3.13.5
@@ -24,6 +24,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
+    - shorebird.yaml
 
 # dart run flutter_launcher_icons && dart run flutter_native_splash:create
 flutter_launcher_icons:

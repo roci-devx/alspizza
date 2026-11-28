@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.0+1
+version: 1.0.1+2
 
 environment:
   sdk: ^3.13.5
@@ -42,7 +42,6 @@ dependencies:
   geolocator: ^14.1.2
   url_launcher: ^6.3.3
   flutter_stripe: ^14.2.0
-  google_fonts: ^9.0.0
   intl: ^0.20.3
   fl_chart: ^1.3.0
   material_ui: ^1.9.0
@@ -83,6 +82,36 @@ flutter:
   assets:
     - assets/images/
     - assets/sounds/
+    - shorebird.yaml
+
+  # Brand fonts ship inside the apps (Google Fonts, SIL Open Font License; see
+  # lib/core/font_licenses.dart) so text never waits on a download. The staff apps
+  # get them as package fonts ("packages/als/Nunito"); AlsText handles both names.
+  fonts:
+    - family: Nunito
+      fonts:
+        - asset: assets/fonts/Nunito-400.ttf
+          weight: 400
+        - asset: assets/fonts/Nunito-500.ttf
+          weight: 500
+        - asset: assets/fonts/Nunito-600.ttf
+          weight: 600
+        - asset: assets/fonts/Nunito-700.ttf
+          weight: 700
+        - asset: assets/fonts/Nunito-800.ttf
+          weight: 800
+        - asset: assets/fonts/Nunito-900.ttf
+          weight: 900
+    - family: Fredoka
+      fonts:
+        - asset: assets/fonts/Fredoka-400.ttf
+          weight: 400
+        - asset: assets/fonts/Fredoka-500.ttf
+          weight: 500
+        - asset: assets/fonts/Fredoka-600.ttf
+          weight: 600
+        - asset: assets/fonts/Fredoka-700.ttf
+          weight: 700
 
   # To add assets to your application, add an assets section, like this:
   # assets:

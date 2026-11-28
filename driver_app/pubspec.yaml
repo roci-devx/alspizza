@@ -1,7 +1,7 @@
 name: als_driver
 description: "Al's Driver — the in-house drivers' app as a native Android & iOS app (screens live in package:als/driver)."
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.1+2
 
 environment:
   sdk: ^3.13.5
@@ -25,6 +25,7 @@ flutter:
   assets:
     - assets/images/
     - assets/sounds/
+    - shorebird.yaml
 
 # dart run flutter_launcher_icons && dart run flutter_native_splash:create
 flutter_launcher_icons:
